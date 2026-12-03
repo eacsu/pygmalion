@@ -261,3 +261,38 @@ test("旧浏览器缓存不能覆盖数据库新版本，断线草稿按版本�
     (await (await request.get(`/api/v1/documents/${id}`)).json()).document.name,
   ).toBe("断线时的草稿");
 });
+
+test("可在实例文档库中删除历史文档与当前文档", async ({ page, request }) => {
+  await page.goto("/");
+  const firstId = await ready(page);
+  await page.getByLabel("文档名称", { exact: true }).fill("保留文档");
+  await ready(page);
+
+  await page.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(page.getByLabel("文档名称", { exact: true })).toHaveValue(
+    "未命名文档",
+  );
+  const secondId = await ready(page);
+  await page.getByLabel("文档名称", { exact: true }).fill("待删历史文档");
+  await ready(page);
+
+  await page.getByRole("button", { name: "打开", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("待删历史文档");
+  await expect(dialog).toContainText("保留文档");
+
+  // 删除当前文档后自动切换到剩余文档。
+  await dialog
+    .getByRole("button", { name: "删除文档：待删历史文档", exact: true })
+    .click();
+  await expect(dialog).toContainText("确认永久删除「待删历史文档」");
+  await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
+  await expect(dialog).not.toContainText("待删历史文档");
+  expect((await request.get(`/api/v1/documents/${secondId}`)).status()).toBe(
+    404,
+  );
+  await expect(page.getByLabel("文档名称", { exact: true })).toHaveValue(
+    "保留文档",
+  );
+  expect(new URL(page.url()).searchParams.get("document")).toBe(firstId);
+});
