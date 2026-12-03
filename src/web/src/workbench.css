@@ -1847,10 +1847,24 @@ select option {
 }
 .document-library-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.document-library-info {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-width: 0;
+  flex: 1;
 }
-.document-library-row .button {
+.document-library-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.document-library-info .button {
   max-width: 100%;
   height: auto;
   white-space: normal;

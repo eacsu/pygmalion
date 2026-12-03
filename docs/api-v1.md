@@ -12,6 +12,7 @@ API 位于 `/api/v1`；交互文档为 `/docs`，完整契约为 `/openapi.json`
 | `GET /documents?limit=100` | 最近更新的文档摘要；最多 200 份，不含正文 |
 | `GET /documents/{id}` | 读取正文、ID、版本及时间；响应含 `ETag` |
 | `PUT /documents/{id}` | 更新完整 CanvasDocument v3（兼容 v2）；必填 `If-Match: "版本号"` |
+| `DELETE /documents/{id}` | 删除文档库中的指定文档；可选 `If-Match: "版本号"`，不影响已提交任务 |
 
 创建和读取返回 `{id, revision, document, created_at, updated_at}`。保存成功递增 `revision`；缺少版本返回 428，版本过期返回 `412 document_changed`，不覆盖已有内容。外部客户端应先 GET，基于所读版本修改后 PUT；冲突需重新读取并合并或另存。同一实例另提供 `/mcp/`，MCP 工具复用文档、预览及任务状态服务，不提供提交书写入口；连接配置见 [Codex / MCP 接入](mcp.md)。
 

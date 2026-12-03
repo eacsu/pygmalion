@@ -35,6 +35,7 @@ from ...schemas.public import (
     ConnectionPatch,
     ConnectionSettings,
     CreateJob,
+    DeletedDocument,
     DeviceRequest,
     DocumentSummary,
     EditorPatch,
@@ -129,6 +130,14 @@ def update_document(
     result = documents.update(identifier, data, if_match)
     response.headers["ETag"] = f'"{result["revision"]}"'
     return result
+
+
+@router.delete("/documents/{identifier}", response_model=DeletedDocument)
+def delete_document(
+    identifier: str,
+    if_match: Annotated[str | None, Header(alias="If-Match")] = None,
+):
+    return documents.delete(identifier, if_match)
 
 
 @router.post("/documents/validate", response_model=ValidationResult)

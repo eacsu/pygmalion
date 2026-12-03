@@ -49,6 +49,7 @@ def test_mcp_handshake_catalog_and_stateless_connections(client):
         == 1000000
     )
     assert tools["get_document"]["annotations"]["readOnlyHint"]
+    assert tools["delete_document"]["annotations"]["destructiveHint"]
     assert client.get("/api/v1/health").status_code == 200
 
 
@@ -91,6 +92,15 @@ def test_mcp_layout_edits_share_database_and_reject_stale_overwrites(client):
     assert result(call(client, "get_document", document_id=identifier))["revision"] == 2
     assert result(call(client, "list_documents"))["data"][0]["id"] == identifier
     assert call(client, "get_document", document_id="missing")["isError"]
+    stale_delete = call(client, "delete_document", document_id=identifier, revision=1)
+    assert stale_delete["isError"]
+    assert "document_changed" in stale_delete["content"][0]["text"]
+    deleted = result(
+        call(client, "delete_document", document_id=identifier, revision=2)
+    )
+    assert deleted == {"id": identifier, "deleted": True}
+    assert call(client, "get_document", document_id=identifier)["isError"]
+    assert result(call(client, "list_documents"))["data"] == []
 
 
 def test_mcp_preview_cannot_submit_but_can_query_tasks(client):

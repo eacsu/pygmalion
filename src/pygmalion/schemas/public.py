@@ -307,6 +307,11 @@ class StoredDocument(Model):
     updated_at: str
 
 
+class DeletedDocument(Model):
+    id: str
+    deleted: Literal[True] = True
+
+
 class Plan(Model):
     id: str
     status: Literal["ready", "blocked"]

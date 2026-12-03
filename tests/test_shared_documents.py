@@ -40,6 +40,53 @@ def test_shared_documents_survive_new_client_and_conflicts_are_rejected(client):
     assert client.get("/api/v1/documents/nonexistent").status_code == 404
 
 
+def test_shared_documents_can_be_deleted_with_optional_if_match(client):
+    first = client.post(
+        "/api/v1/documents",
+        json=CanvasDocument(
+            name="待删文档一", elements=[TextBox(id="a", text="甲")]
+        ).model_dump(),
+        headers={"Idempotency-Key": "del-1"},
+    ).json()
+    second = client.post(
+        "/api/v1/documents",
+        json=CanvasDocument(
+            name="待删文档二", elements=[TextBox(id="b", text="乙")]
+        ).model_dump(),
+        headers={"Idempotency-Key": "del-2"},
+    ).json()
+    plan = client.post("/api/v1/plans", json=first["document"]).json()
+    assert plan["status"] == "ready"
+
+    assert (
+        client.delete(
+            f"/api/v1/documents/{first['id']}", headers={"If-Match": '"99"'}
+        ).status_code
+        == 412
+    )
+    assert (
+        client.delete(
+            f"/api/v1/documents/{first['id']}", headers={"If-Match": '"bad"'}
+        ).status_code
+        == 422
+    )
+    deleted = client.delete(
+        f"/api/v1/documents/{first['id']}",
+        headers={"If-Match": f'"{first["revision"]}"'},
+    )
+    assert deleted.status_code == 200
+    assert deleted.json() == {"id": first["id"], "deleted": True}
+    assert client.get(f"/api/v1/documents/{first['id']}").status_code == 404
+    assert client.delete(f"/api/v1/documents/{first['id']}").status_code == 404
+    # 已冻结的方案不受删除文档影响。
+    assert client.get(f"/api/v1/plans/{plan['id']}").status_code == 200
+
+    unconditional = client.delete(f"/api/v1/documents/{second['id']}")
+    assert unconditional.status_code == 200
+    assert unconditional.json() == {"id": second["id"], "deleted": True}
+    assert client.get("/api/v1/documents").json()["data"] == []
+
+
 def test_multiple_clients_can_queue_frozen_jobs_without_reading_position_while_busy(
     client, monkeypatch
 ):
