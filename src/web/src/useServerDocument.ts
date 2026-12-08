@@ -200,14 +200,30 @@ export function useServerDocument(
     void (async () => {
       try {
         const cached = checkpoint();
-        const id =
-          new URL(window.location.href).searchParams.get("document") ||
-          cached?.id;
+        const urlId = new URL(window.location.href).searchParams.get("document");
+        const id = urlId || cached?.id;
+        let value: StoredDocument | undefined;
         if (id) {
-          const value = await request<StoredDocument>(
-            `/api/v1/documents/${id}`,
-          );
-          const draft = recovery(id);
+          try {
+            value = await request<StoredDocument>(`/api/v1/documents/${id}`);
+          } catch (error) {
+            if (
+              !urlId &&
+              error instanceof ApiError &&
+              error.code === "document_not_found"
+            ) {
+              try {
+                localStorage.removeItem(pointerKey);
+              } catch {
+                /* 缓存不可用不影响服务端保存。 */
+              }
+            } else {
+              throw error;
+            }
+          }
+        }
+        if (value) {
+          const draft = recovery(value.id);
           if (draft) {
             latest.current = readDocument(draft.document);
             blocked.current = draft.revision !== value.revision;
@@ -223,14 +239,14 @@ export function useServerDocument(
             }
           } else adopt(value);
         } else {
-          const value = await request<StoredDocument>(
+          const created = await request<StoredDocument>(
             "/api/v1/documents",
             "POST",
             readDocument(latest.current),
             undefined,
             { "Idempotency-Key": key.current },
           );
-          remember(value, snapshot(latest.current));
+          remember(created, snapshot(latest.current));
         }
       } catch (error) {
         setState((old) => ({
@@ -292,7 +308,26 @@ export function useServerDocument(
             }));
           } else adopt(value);
         })
-        .catch(() => undefined)
+        .catch((error) => {
+          if (
+            disposed ||
+            current.current?.id !== id ||
+            flight.current ||
+            switching.current
+          )
+            return;
+          if (
+            error instanceof ApiError &&
+            error.code === "document_not_found"
+          ) {
+            blocked.current = true;
+            setState((old) => ({
+              ...old,
+              conflict: false,
+              error: "当前文档已被其他客户端删除，请另存为新文档",
+            }));
+          }
+        })
         .finally(() => {
           reading = false;
         });
@@ -333,6 +368,55 @@ export function useServerDocument(
       setState((old) => ({ ...old, opening: false }));
     }
   }
+  async function remove(id: string, fallbackDoc: WritingDocument) {
+    const active = current.current?.id === id;
+    if (!active) {
+      await request<{ id: string; deleted: true }>(
+        `/api/v1/documents/${id}`,
+        "DELETE",
+      );
+      try {
+        sessionStorage.removeItem(recoveryPrefix + id);
+      } catch {
+        /* 可选恢复缓存。 */
+      }
+      return;
+    }
+    switching.current = true;
+    setState((old) => ({ ...old, opening: true }));
+    try {
+      if (flight.current) await flight.current.catch(() => undefined);
+      await request<{ id: string; deleted: true }>(
+        `/api/v1/documents/${id}`,
+        "DELETE",
+      );
+      try {
+        sessionStorage.removeItem(recoveryPrefix + id);
+        localStorage.removeItem(pointerKey);
+      } catch {
+        /* 可选恢复缓存。 */
+      }
+      const list = await request<{ data: { id: string }[] }>(
+        "/api/v1/documents?limit=1",
+      );
+      const nextId = list.data[0]?.id;
+      if (nextId) {
+        adopt(await request<StoredDocument>(`/api/v1/documents/${nextId}`));
+      } else {
+        const value = await request<StoredDocument>(
+          "/api/v1/documents",
+          "POST",
+          readDocument(fallbackDoc),
+          undefined,
+          { "Idempotency-Key": randomId() },
+        );
+        adopt(value);
+      }
+    } finally {
+      switching.current = false;
+      setState((old) => ({ ...old, opening: false }));
+    }
+  }
   async function reload() {
     if (flight.current) await flight.current.catch(() => undefined);
     const id =
@@ -357,6 +441,7 @@ export function useServerDocument(
     flush,
     create,
     open,
+    remove,
     reload,
   };
 }

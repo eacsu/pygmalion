@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -26,7 +27,14 @@ def main():
         output = Path(directory) / "api.d.ts"
         source.write_text(schema, encoding="utf-8")
         subprocess.run(
-            ["pnpm", "exec", "openapi-typescript", str(source), "-o", str(output)],
+            [
+                shutil.which("pnpm") or "pnpm",
+                "exec",
+                "openapi-typescript",
+                str(source),
+                "-o",
+                str(output),
+            ],
             cwd=ROOT / "src/web",
             check=True,
         )

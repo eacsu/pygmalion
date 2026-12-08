@@ -3,6 +3,7 @@
 from .. import config, storage
 from ..documents import repository as documents
 from ..machine.controller import DeviceController
+from ..personal import repository as personal
 from .execution import ExecutionService
 
 
@@ -15,6 +16,7 @@ class ServiceContext:
         config.ensure_dirs()
         storage.init_db()
         documents.initialize()
+        personal.initialize()
         self.execution.start()
 
     def stop(self):

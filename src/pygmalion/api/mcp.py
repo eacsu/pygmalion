@@ -107,6 +107,16 @@ def create_mcp(application):
         """按所读版本保存完整文档排版；冲突不会覆盖服务端内容。"""
         return checked(documents.update, document_id, document, f'"{revision}"')
 
+    @server.tool(
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=True, openWorldHint=False
+        )
+    )
+    @in_worker
+    def delete_document(document_id: str, revision: Revision) -> dict[str, Any]:
+        """按所读版本删除文档库中的指定文档；不影响已提交的书写任务。"""
+        return checked(documents.delete, document_id, f'"{revision}"')
+
     @server.tool(annotations=read)
     @in_worker
     def import_svg(

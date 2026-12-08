@@ -9,32 +9,100 @@ from ..config import CONFIG, ROOT
 from ..drawing.circuit import render_circuit
 from ..drawing.svg import vector_strokes
 from ..fonts import registry
+from ..fonts import sources as font_sources
 from ..machine import gcode
 from ..schemas.canvas import (
     CanvasDocument,
+    HandwritingStyle,
     Table,
     TextBox,
     Vector,
 )
 from ..schemas.circuit import CircuitElement
+from .handwriting import JitterConfig
 from .layout import char_width_units
 from .models import PlacedGlyph, Poem, Stroke
 from .page import page_config
-from .prepare import Prepared, _glyph_source, build_configs
+from .prepare import Prepared, build_configs
 from .preview import strokes_to_svg
 from .render import render_glyphs
 from .smooth import smooth_strokes
 
 
+def _glyph_source(font: str | None = None, *, include_personal: bool = False):
+    return font_sources.source_from_dir(
+        ROOT,
+        font=font or None,
+        include_personal=include_personal,
+    )
+
+
+def _glyph_advance_mm(
+    ch: str,
+    size: float,
+    source=None,
+    compactness: float = 0.0,
+) -> float:
+    """
+    计算单字符排版步进宽度。
+
+    compactness=0 时退化为传统等宽格（全角 1.0、半角 0.5）；
+    compactness>0 时结合真实字形水平墨迹宽度动态收紧窄字字距，消除“方格打印感”。
+    """
+    base_units = char_width_units(ch)
+    if compactness <= 0.0 or source is None or ch.isspace():
+        return size * base_units
+    strokes = source.strokes(ch)
+    if not strokes:
+        return size * base_units
+    xs = [x for pl in strokes for x, _ in pl]
+    if not xs:
+        return size * base_units
+    ink_span = (max(xs) - min(xs)) * base_units
+    # 留出自然呼吸边距，并避免极窄字过度贴撞
+    pad = 0.16 if base_units >= 1.0 else 0.12
+    min_units = 0.42 if base_units >= 1.0 else 0.28
+    tight_units = max(min_units, min(base_units, ink_span + pad))
+    effective_units = base_units * (1.0 - compactness) + tight_units * compactness
+    return size * effective_units
+
+
+def _element_jitter(hw: HandwritingStyle) -> JitterConfig:
+    if not hw.enabled:
+        return JitterConfig(enabled=False, seed=hw.seed)
+    h = CONFIG.get("handwriting", {})
+    s = hw.intensity
+    return JitterConfig(
+        enabled=True,
+        rotate_deg=float(h.get("rotate_deg", 1.5)) * s,
+        scale_jitter=float(h.get("scale_jitter", 0.025)) * s,
+        pos_jitter_mm=float(h.get("pos_jitter_mm", 0.25)) * s,
+        baseline_jitter_mm=float(h.get("baseline_jitter_mm", 0.30)) * s,
+        skeleton_strength=float(h.get("skeleton_strength", 0.032)) * s,
+        skeleton_octaves=int(h.get("skeleton_octaves", 2)),
+        endpoint_taper=float(h.get("endpoint_taper", 0.30)),
+        line_drift=hw.line_drift,
+        ligature_rate=hw.ligature_rate,
+        slant_deg=hw.slant_deg,
+        seed=hw.seed,
+    )
+
+
 def wrap_text(
-    text: str, width: float, size: float, gap: float
+    text: str,
+    width: float,
+    size: float,
+    gap: float,
+    *,
+    source=None,
+    compactness: float = 0.0,
 ) -> tuple[list[str], bool]:
     rows = []
     too_wide = False
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
         row, used = "", 0.0
         for ch in line.expandtabs(4):
-            advance = size * char_width_units(ch)
+            advance = _glyph_advance_mm(ch, size, source, compactness)
             too_wide |= advance > width + 1e-6
             extra = gap if row else 0
             if row and used + extra + advance > width + 1e-6:
@@ -46,9 +114,24 @@ def wrap_text(
     return rows, too_wide
 
 
-def text_layout(text, x, y, width, height, element, align="left", valign="top"):
+def text_layout(
+    text,
+    x,
+    y,
+    width,
+    height,
+    element,
+    align="left",
+    valign="top",
+    *,
+    source=None,
+):
     size, gap = element.font_size_mm, element.char_gap_mm
-    rows, overflow = wrap_text(text, width, size, gap)
+    hw = getattr(element, "handwriting", None)
+    compactness = hw.compactness if (hw and hw.enabled) else 0.0
+    rows, overflow = wrap_text(
+        text, width, size, gap, source=source, compactness=compactness
+    )
     needed = (
         len(rows) * size + max(0, len(rows) - 1) * element.line_gap_mm if text else 0
     )
@@ -60,16 +143,15 @@ def text_layout(text, x, y, width, height, element, align="left", valign="top"):
     )
     glyphs, lines = [], []
     for index, row in enumerate(rows):
-        length = (
-            sum(size * char_width_units(ch) for ch in row) + max(0, len(row) - 1) * gap
-        )
+        advances = [_glyph_advance_mm(ch, size, source, compactness) for ch in row]
+        length = sum(advances) + max(0, len(row) - 1) * gap
         offset_x = (
             (width - length) / (2 if align == "center" else 1) if align != "left" else 0
         )
         cursor, top = x + offset_x, y + offset_y + index * (size + element.line_gap_mm)
         lines.append({"text": row, "x_mm": cursor, "y_mm": top})
-        for ch in row:
-            advance = size * char_width_units(ch)
+        col_index = 0
+        for ch, advance in zip(row, advances):
             if not ch.isspace():
                 glyphs.append(
                     PlacedGlyph(
@@ -77,9 +159,12 @@ def text_layout(text, x, y, width, height, element, align="left", valign="top"):
                         cursor + advance / 2,
                         top + size / 2,
                         size,
-                        scale_x=advance / size,
+                        scale_x=char_width_units(ch),
+                        row_index=index,
+                        col_index=col_index,
                     )
                 )
+                col_index += 1
             cursor += advance + gap
     return glyphs, lines, overflow
 
@@ -206,7 +291,12 @@ def prepare_canvas(
             f.id == element.font for f in registry.discover(ROOT)
         ):
             raise ValueError("所选字库不可用，请重新选择")
-        source = _glyph_source(element.font or None)
+        hw = element.handwriting
+        source = _glyph_source(
+            element.font or None,
+            include_personal=hw.use_personal_glyphs,
+        )
+        element_jitter = _element_jitter(hw)
         regions = (
             [(None, element.x_mm, element.y_mm, element.width_mm, element.height_mm)]
             if isinstance(element, TextBox)
@@ -227,9 +317,24 @@ def prepare_canvas(
                 element,
                 cell.align if cell else element.align,
                 cell.valign if cell else "top",
+                source=source,
             )
             glyph_count += len(glyphs)
-            paths, absent = render_glyphs(glyphs, source, cfg["jitter"])
+            inset_x = 0.15 if (w - 2 * padding) > 2.0 else 0.0
+            inset_y = 0.15 if (h - 2 * padding) > 2.0 else 0.0
+            region_bounds = (
+                (
+                    x + padding + inset_x,
+                    y + padding + inset_y,
+                    x + w - padding - inset_x,
+                    y + h - padding - inset_y,
+                )
+                if hw.enabled and not overflow
+                else None
+            )
+            paths, absent = render_glyphs(
+                glyphs, source, element_jitter, bounds=region_bounds
+            )
             if cfg["quality"]["enabled"]:
                 paths = smooth_strokes(
                     paths, **{k: v for k, v in cfg["quality"].items() if k != "enabled"}

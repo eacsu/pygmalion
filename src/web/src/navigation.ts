@@ -11,6 +11,7 @@ export const statusNames: Record<JobStatus, string> = {
 };
 export const navigation = [
   { key: "layout", label: "书写工作台", href: "/" },
+  { key: "capture", label: "个人真迹采集板", href: "/capture" },
   { key: "machine", label: "机器控制", href: "/admin/machine" },
   { key: "settings", label: "参数设置", href: "/admin/settings" },
 ] as const;

@@ -78,6 +78,7 @@ poetry run app build-font --base model-bin/cjk-medians/train.parquet --output mo
 | `get_document` | 读取完整内容和当前 `revision` |
 | `create_document` | 创建独立文档；必填 `idempotency_key` |
 | `save_document` | 按所读 `revision` 保存完整文档 |
+| `delete_document` | 按所读 `revision` 删除指定文档，不影响已提交任务 |
 | `import_svg` | 直接解析 SVG 源码，返回可插入文档的矢量元素，不自动保存 |
 | `list_circuit_symbols` | 查询 17 种标准电路元件、合法引脚与符号标准 |
 | `layout_circuit` | 自动整理元件间距、正交连线和标注，适配参考框；返回建议元素，不自动保存 |

@@ -11,6 +11,7 @@ import {
 import { Button, Dialog, Link } from "./ui";
 import { navigation } from "./navigation";
 import { MachinePage, SettingsPage } from "./machine";
+import { HandwritingCapture } from "./HandwritingCapture";
 import { Workbench } from "./workbench";
 import { useWorkbench } from "./useWorkbench";
 import { DocumentLibrary } from "./DocumentLibrary";
@@ -360,7 +361,9 @@ export default function App() {
               />
             ) : (
               <div className="bounded">
-                {active === "machine" ? (
+                {active === "capture" ? (
+                  <HandwritingCapture notify={notify} />
+                ) : active === "machine" ? (
                   <MachinePage
                     busy={busy}
                     notify={notify}

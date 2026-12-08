@@ -83,6 +83,29 @@ def update(identifier, document, revision):
         )
 
 
+def delete(identifier, revision=None):
+    with connect() as conn:
+        if revision is None:
+            result = conn.execute(
+                "DELETE FROM workspace_documents WHERE id=?", (identifier,)
+            )
+        else:
+            result = conn.execute(
+                "DELETE FROM workspace_documents WHERE id=? AND revision=?",
+                (identifier, revision),
+            )
+        if not result.rowcount:
+            if (
+                conn.execute(
+                    "SELECT 1 FROM workspace_documents WHERE id=?", (identifier,)
+                ).fetchone()
+                is None
+            ):
+                raise Missing(identifier)
+            raise Conflict(identifier)
+        return {"id": identifier, "deleted": True}
+
+
 def list_documents(limit=100):
     with connect() as conn:
         rows = conn.execute(
