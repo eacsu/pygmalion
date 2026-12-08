@@ -19,6 +19,7 @@ from ...schemas.canvas import (
     CanvasDocument,
     EditorDefaults,
     FitRequest,
+    PhotoImportRequest,
     SvgImportRequest,
 )
 from ...schemas.circuit import CircuitElement
@@ -36,6 +37,7 @@ from ...schemas.public import (
     ConnectionSettings,
     CreateJob,
     DeletedDocument,
+    DeletedItem,
     DeviceRequest,
     DocumentSummary,
     EditorPatch,
@@ -50,6 +52,13 @@ from ...schemas.public import (
     Job,
     MachineSnapshot,
     Operation,
+    PersonalGlyph,
+    PersonalGlyphCreate,
+    PersonalGlyphList,
+    PersonalStamp,
+    PersonalStampCreate,
+    PersonalStampList,
+    PhotoImportResult,
     Plan,
     QueueSnapshot,
     SerialPort,
@@ -61,7 +70,7 @@ from ...schemas.public import (
     StoredDocument,
     ValidationResult,
 )
-from ...servicer import circuits, configuration, documents, system, workbench
+from ...servicer import circuits, configuration, documents, personal, system, workbench
 from ...servicer.public_errors import PublicError
 from ..dependencies import get_context
 
@@ -99,6 +108,38 @@ def info():
 def fonts():
     data = system.list_fonts()
     return {"default": data["default"], "fonts": data["fonts"]}
+
+
+@router.get("/personal/glyphs", response_model=PersonalGlyphList)
+def list_personal_glyphs():
+    return personal.list_glyphs()
+
+
+@router.post("/personal/glyphs", response_model=PersonalGlyph, status_code=201)
+def create_personal_glyph(data: PersonalGlyphCreate):
+    return personal.save_glyph(data.char, data.strokes)
+
+
+@router.delete("/personal/glyphs/{identifier}", response_model=DeletedItem)
+def delete_personal_glyph(identifier: str):
+    return personal.delete_glyph(identifier)
+
+
+@router.get("/personal/stamps", response_model=PersonalStampList)
+def list_personal_stamps():
+    return personal.list_stamps()
+
+
+@router.post("/personal/stamps", response_model=PersonalStamp, status_code=201)
+def create_personal_stamp(data: PersonalStampCreate):
+    return personal.save_stamp(
+        data.name, data.kind, data.strokes, data.width_mm, data.aspect_ratio
+    )
+
+
+@router.delete("/personal/stamps/{identifier}", response_model=DeletedItem)
+def delete_personal_stamp(identifier: str):
+    return personal.delete_stamp(identifier)
 
 
 @router.post("/documents", response_model=StoredDocument, status_code=201)
@@ -169,6 +210,11 @@ def circuit_layout(data: CircuitElement):
 @router.post("/imports/svg", response_model=ImportResult)
 def import_svg(data: SvgImportRequest):
     return {"element": workbench.import_vector(data)}
+
+
+@router.post("/imports/photo", response_model=PhotoImportResult)
+def import_photo(data: PhotoImportRequest):
+    return workbench.import_photo(data)
 
 
 @router.post("/plans", response_model=Plan, status_code=201)

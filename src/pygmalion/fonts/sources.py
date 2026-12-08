@@ -86,6 +86,28 @@ class CJKSource:
         return ch in self._data
 
 
+class PersonalGlyphSource:
+    """用户亲手采集的个人真迹字库，支持同字多变体按确定性随机轮换。"""
+
+    def __init__(self, variants: dict[str, list[list[Polyline]]]):
+        self._variants = variants
+
+    def strokes(self, ch: str) -> list[Polyline]:
+        items = self._variants.get(ch)
+        return items[0] if items else []
+
+    def strokes_for(self, ch: str, rng) -> list[Polyline]:
+        items = self._variants.get(ch)
+        if not items:
+            return []
+        if len(items) == 1:
+            return items[0]
+        return items[rng.randrange(len(items))]
+
+    def supports(self, ch: str) -> bool:
+        return ch in self._variants
+
+
 class CompositeSource:
     """所选数据集优先，其余数据集补充缺字。"""
 
@@ -99,6 +121,14 @@ class CompositeSource:
     def strokes(self, ch: str) -> list[Polyline]:
         for src in self.sources:
             if src.supports(ch):
+                return src.strokes(ch)
+        return []
+
+    def strokes_for(self, ch: str, rng) -> list[Polyline]:
+        for src in self.sources:
+            if src.supports(ch):
+                if hasattr(src, "strokes_for"):
+                    return src.strokes_for(ch, rng)
                 return src.strokes(ch)
         return []
 
@@ -116,9 +146,20 @@ class CompositeSource:
         return list(seen)
 
 
-def source_from_dir(root: str | Path, font: str | None = None) -> CompositeSource:
+def source_from_dir(
+    root: str | Path,
+    font: str | None = None,
+    *,
+    include_personal: bool = False,
+) -> CompositeSource:
     from .registry import resolve_chain
 
-    return CompositeSource(
-        [CJKSource(path) for path in resolve_chain(Path(root), font)]
-    )
+    chain: list[GlyphSource] = []
+    if include_personal:
+        from ..personal import repository as personal_repo
+
+        variants = personal_repo.glyph_map()
+        if variants:
+            chain.append(PersonalGlyphSource(variants))
+    chain.extend(CJKSource(path) for path in resolve_chain(Path(root), font))
+    return CompositeSource(chain)

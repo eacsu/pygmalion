@@ -10,16 +10,20 @@ import { formatDuration, estimateHelp } from "./timing";
 import { CircuitHits, CircuitInspector } from "./CircuitEditor";
 import { MeasurementTool } from "./MeasurementTool";
 import { DefaultFontSize } from "./DefaultFontSize";
+import { HandwritingPanel } from "./HandwritingPanel";
+import { SnapDrawDialog } from "./SnapDrawDialog";
+import { StampPickerDialog } from "./StampPickerDialog";
 import { PenAnchorMarker } from "./PenAnchorMarker";
 import { NumberField, NumberFieldsProvider } from "./NumberField";
 import { usePaperViewport } from "./usePaperViewport";
-import { useResource, type Fonts } from "./api";
+import { useResource, type Fonts, type PersonalGlyphList } from "./api";
 import { Button, Dialog, Help, AlignmentGroup } from "./ui";
 import { useWorkbench } from "./useWorkbench";
 import {
   newText,
   elementName,
   newTable,
+  newVector,
   pageSize,
   previewBounds,
   resizeElement,
@@ -163,6 +167,11 @@ function WorkbenchContent({
   const file = useRef<HTMLInputElement>(null);
   const svgFile = useRef<HTMLInputElement>(null);
   const fonts = useResource<Fonts>("/api/v1/fonts");
+  const personalGlyphs = useResource<PersonalGlyphList>(
+    "/api/v1/personal/glyphs",
+  );
+  const [stampPickerOpen, setStampPickerOpen] = useState(false);
+  const [snapDrawOpen, setSnapDrawOpen] = useState(false);
   const [width, height] = pageSize(d);
   const viewport = usePaperViewport(width, height);
   const { stage, paper, zoom, setZoom, scale } = viewport;
@@ -646,6 +655,18 @@ function WorkbenchContent({
           onClick={() => svgFile.current?.click()}
         >
           {m.importing ? "导入中…" : "导入 SVG"}
+        </Button>
+        <Button
+          disabled={m.locked || d.elements.length >= 100}
+          onClick={() => setStampPickerOpen(true)}
+        >
+          插入签名/标记
+        </Button>
+        <Button
+          disabled={m.locked || d.elements.length >= 100}
+          onClick={() => setSnapDrawOpen(true)}
+        >
+          一拍即画
         </Button>
         <span className="tool-group-label edit-group-label">编辑</span>
         <Button
@@ -1535,6 +1556,12 @@ function WorkbenchContent({
                           />
                         ))}
                       </div>
+                      <HandwritingPanel
+                        value={element.handwriting}
+                        disabled={m.locked}
+                        personalStats={personalGlyphs.data}
+                        onChange={(handwriting) => patch({ handwriting })}
+                      />
                     </>
                   )}
                   {element.type === "text" && (
@@ -1841,6 +1868,39 @@ function WorkbenchContent({
           e.target.value = "";
         }}
       />
+      {stampPickerOpen && (
+        <StampPickerDialog
+          close={() => setStampPickerOpen(false)}
+          onInsert={(stamp) => {
+            const v = newVector(d, {
+              name: stamp.name,
+              paths: stamp.paths,
+              width_mm: stamp.width_mm,
+              height_mm: stamp.height_mm,
+              draw_mode: "outline",
+            });
+            m.change("elements", [...d.elements, v]);
+            select(v.id);
+          }}
+        />
+      )}
+      {snapDrawOpen && (
+        <SnapDrawDialog
+          close={() => setSnapDrawOpen(false)}
+          onInsert={(imported) => {
+            const v = newVector(d, {
+              name: imported.name,
+              paths: imported.paths,
+              width_mm: imported.width_mm,
+              height_mm: imported.height_mm,
+              fill_rules: imported.fill_rules,
+              draw_mode: imported.draw_mode,
+            });
+            m.change("elements", [...d.elements, v]);
+            select(v.id);
+          }}
+        />
+      )}
       {deletion && (
         <Dialog
           title="删除含文字的行列？"

@@ -21,6 +21,8 @@ class PlacedGlyph:
     role: str = ROLE_BODY
     rotate_deg: float = 0.0  # 少量字需要整体旋转（如印章内的字）
     scale_x: float = 1.0  # 通用文本半角字符的横向字格宽度
+    row_index: int = 0  # 所在行号（用于行级连续手腕漂移）
+    col_index: int = 0  # 行内字序（用于行尾自然放松节奏）
 
 
 @dataclass

@@ -15,11 +15,26 @@ class EditorDefaults(Model):
     font_size_mm: float = Field(default=8, ge=4, le=40)
 
 
+class HandwritingStyle(Model):
+    """文本/表格元素的拟人手写动力学参数；默认关闭以保持已有文档确定性。"""
+
+    enabled: bool = False
+    preset: Literal["custom", "neat", "notes", "casual", "letter"] = "notes"
+    intensity: float = Field(default=1.0, ge=0.0, le=2.5)
+    compactness: float = Field(default=0.4, ge=0.0, le=1.0)
+    line_drift: float = Field(default=0.5, ge=0.0, le=2.0)
+    ligature_rate: float = Field(default=0.28, ge=0.0, le=1.0)
+    slant_deg: float = Field(default=2.0, ge=-15.0, le=15.0)
+    seed: int = Field(default=42, ge=0, le=999999)
+    use_personal_glyphs: bool = False
+
+
 class TextElement(Element):
     font: str = Field(default="", max_length=240)
     font_size_mm: float = Field(default=8, ge=4, le=40)
     char_gap_mm: float = Field(default=0, ge=0, le=20)
     line_gap_mm: float = Field(default=3, ge=0, le=30)
+    handwriting: HandwritingStyle = Field(default_factory=HandwritingStyle)
 
 
 class TextBox(TextElement):
@@ -112,6 +127,17 @@ class Vector(Element):
 class SvgImportRequest(Model):
     source: str = Field(max_length=1000000)
     name: str = Field(default="矢量图", max_length=120)
+
+
+class PhotoImportRequest(Model):
+    image_data_url: str = Field(min_length=16, max_length=12_000_000)
+    name: str = Field(default="实拍线稿", min_length=1, max_length=120)
+    mode: Literal["sketch", "contour", "silhouette"] = "sketch"
+    detail: float = Field(default=0.55, ge=0.0, le=1.0)
+    simplify: float = Field(default=0.35, ge=0.0, le=1.0)
+    min_length: float = Field(default=0.25, ge=0.0, le=1.0)
+    invert: bool = False
+    width_mm: float = Field(default=90.0, ge=15.0, le=190.0)
 
 
 CanvasElement = Annotated[

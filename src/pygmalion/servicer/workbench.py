@@ -2,7 +2,13 @@
 
 import uuid
 
-from ..schemas.canvas import FitRequest, SvgImportRequest, Table, Vector
+from ..schemas.canvas import (
+    FitRequest,
+    PhotoImportRequest,
+    SvgImportRequest,
+    Table,
+    Vector,
+)
 from ..writing.canvas import fit_table, prepare_canvas
 from .errors import ServiceError
 
@@ -39,5 +45,38 @@ def import_vector(data: SvgImportRequest) -> Vector:
     try:
         result = import_svg(data.source)
         return Vector(id=uuid.uuid4().hex, name=data.name, **result)
+    except ValueError as exc:
+        raise ServiceError("invalid", {"error": str(exc)})
+
+
+def import_photo(data: PhotoImportRequest) -> dict:
+    from ..drawing.photo import vectorize_photo
+
+    try:
+        result = vectorize_photo(
+            data.image_data_url,
+            mode=data.mode,
+            detail=data.detail,
+            simplify=data.simplify,
+            min_length=data.min_length,
+            invert=data.invert,
+            width_mm=data.width_mm,
+        )
+        element = Vector(
+            id=uuid.uuid4().hex,
+            name=data.name,
+            width_mm=result["width_mm"],
+            height_mm=result["height_mm"],
+            paths=result["paths"],
+            fill_rules=result["fill_rules"],
+            draw_mode=result["draw_mode"],
+            lock_aspect=True,
+        )
+        return {
+            "element": element,
+            "stroke_count": result["stroke_count"],
+            "point_count": result["point_count"],
+            "trimmed": result["trimmed"],
+        }
     except ValueError as exc:
         raise ServiceError("invalid", {"error": str(exc)})

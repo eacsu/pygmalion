@@ -1,10 +1,83 @@
 import { randomId } from "./uuid";
 import { validateCircuit, type CircuitElement } from "./circuit";
+export type HandwritingPreset = "custom" | "neat" | "notes" | "casual" | "letter";
+export interface HandwritingStyle {
+  enabled: boolean;
+  preset: HandwritingPreset;
+  intensity: number;
+  compactness: number;
+  line_drift: number;
+  ligature_rate: number;
+  slant_deg: number;
+  seed: number;
+  use_personal_glyphs: boolean;
+}
+export const defaultHandwriting: HandwritingStyle = {
+  enabled: false,
+  preset: "notes",
+  intensity: 1.0,
+  compactness: 0.4,
+  line_drift: 0.5,
+  ligature_rate: 0.28,
+  slant_deg: 2.0,
+  seed: 42,
+  use_personal_glyphs: false,
+};
+export const HANDWRITING_PRESETS: Record<
+  Exclude<HandwritingPreset, "custom">,
+  { label: string; values: Omit<HandwritingStyle, "enabled" | "seed" | "use_personal_glyphs"> }
+> = {
+  neat: {
+    label: "工整手写",
+    values: {
+      preset: "neat",
+      intensity: 0.55,
+      compactness: 0.25,
+      line_drift: 0.25,
+      ligature_rate: 0.05,
+      slant_deg: 1.0,
+    },
+  },
+  notes: {
+    label: "日常笔记",
+    values: {
+      preset: "notes",
+      intensity: 1.0,
+      compactness: 0.4,
+      line_drift: 0.55,
+      ligature_rate: 0.28,
+      slant_deg: 3.0,
+    },
+  },
+  casual: {
+    label: "赶作业快写",
+    values: {
+      preset: "casual",
+      intensity: 1.45,
+      compactness: 0.55,
+      line_drift: 0.95,
+      ligature_rate: 0.55,
+      slant_deg: 6.0,
+    },
+  },
+  letter: {
+    label: "信笺微斜",
+    values: {
+      preset: "letter",
+      intensity: 0.85,
+      compactness: 0.35,
+      line_drift: 0.65,
+      ligature_rate: 0.35,
+      slant_deg: 7.5,
+    },
+  },
+};
 export interface TextStyle {
   font: string;
   font_size_mm: number;
   char_gap_mm: number;
   line_gap_mm: number;
+  handwriting?: HandwritingStyle;
 }
 export interface Geometry {
   id: string;
