@@ -75,6 +75,51 @@ class Fonts(Model):
     fonts: list[Font]
 
 
+class PersonalGlyphCreate(Model):
+    char: str = Field(min_length=1, max_length=1)
+    strokes: list[list[list[float]]] = Field(min_length=1, max_length=200)
+
+
+class PersonalGlyph(Model):
+    id: str
+    char: str
+    strokes: list[list[list[float]]]
+    created_at: str
+
+
+class PersonalGlyphList(Model):
+    glyphs: list[PersonalGlyph]
+    unique_chars: int
+    total_variants: int
+
+
+class PersonalStampCreate(Model):
+    name: str = Field(min_length=1, max_length=60)
+    kind: Literal["signature", "doodle"] = "signature"
+    strokes: list[list[list[float]]] = Field(min_length=1, max_length=300)
+    width_mm: float = Field(default=35.0, ge=5.0, le=180.0)
+    aspect_ratio: float = Field(default=2.5, ge=0.2, le=10.0)
+
+
+class PersonalStamp(Model):
+    id: str
+    name: str
+    kind: Literal["signature", "doodle"]
+    width_mm: float
+    height_mm: float
+    paths: list[str]
+    created_at: str
+
+
+class PersonalStampList(Model):
+    stamps: list[PersonalStamp]
+
+
+class DeletedItem(Model):
+    id: str
+    deleted: Literal[True] = True
+
+
 class Diagnostic(Model):
     code: str
     message: str
@@ -117,6 +162,13 @@ class FitResult(Model):
 
 class ImportResult(Model):
     element: Vector
+
+
+class PhotoImportResult(Model):
+    element: Vector
+    stroke_count: int = Field(ge=0)
+    point_count: int = Field(ge=0)
+    trimmed: bool = False
 
 
 class SoftwareSettings(Model):

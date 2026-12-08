@@ -62,6 +62,40 @@ export interface Fonts {
     warning?: string;
   }[];
 }
+export interface ServiceInfo {
+  version: string;
+  urls: string[];
+}
+export interface PersonalGlyph {
+  id: string;
+  char: string;
+  strokes: number[][][];
+  created_at: string;
+}
+export interface PersonalGlyphList {
+  glyphs: PersonalGlyph[];
+  unique_chars: number;
+  total_variants: number;
+}
+export interface PersonalStamp {
+  id: string;
+  name: string;
+  kind: "signature" | "doodle";
+  width_mm: number;
+  height_mm: number;
+  paths: string[];
+  created_at: string;
+}
+export interface PersonalStampList {
+  stamps: PersonalStamp[];
+}
+export type PhotoImportMode = "sketch" | "contour" | "silhouette";
+export interface PhotoImportResult {
+  element: import("./canvas").VectorElement;
+  stroke_count: number;
+  point_count: number;
+  trimmed: boolean;
+}
 export interface Field {
   key: string;
   label: string;
